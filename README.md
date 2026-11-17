@@ -2,14 +2,14 @@
 
 <img src="images/ons.webp" width="500" alt="Thijs en Roan">
 
-**Thijs & Roan** — Groep 10
+**Thijs & Roan** - Groep 10
 
 Practicumopdrachten voor OS2 – Hanze, jaar 2.
 
 ## Structuur
 
-- `C/` – C-weektaken
-  - `Week 1/` – Installatie, conditions en pointers
+- `C/`
+  - `Week 1/`
   - `Week 2/`
   - `Week 3/`
 - `Linux/`
