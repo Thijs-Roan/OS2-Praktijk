@@ -1,0 +1,36 @@
+week1-1.txt - Antwoorden oefeningen FreeRTOS for ESP32-Arduino, hoofdstuk 2 (blz. 51)
+
+1. Hoe verkrijg je de handle van de taak die nu draait?
+   Met xTaskGetCurrentTaskHandle(). Die heeft geen argumenten en geeft de
+   handle terug van de taak die de functie aanroept.
+
+2. Hoe geef je de CPU door aan een andere taak?
+   Met taskYIELD(). De scheduler kiest dan een andere taak die klaar is om te
+   draaien (zelfde prioriteit). Is die er niet, dan gaat de huidige taak gewoon
+   door.
+
+3. Op welke CPU-kern draaien applicatieprogramma's op de ESP32?
+   Op CPU 1 (de application CPU) bij een dual-core ESP32. CPU 0 is voor de
+   protocol-taken (WiFi, TCP/IP, Bluetooth). Een single-core chip heeft alleen
+   CPU 0.
+
+4. Hoe heet de standaardtaak van de Arduino-omgeving?
+   "loopTask". Die roept eenmaal setup() aan en daarna steeds loop().
+
+5. Welke FreeRTOS-functie gebruik je om een taak te suspenden?
+   vTaskSuspend(handle). Ongedaan maken kan met vTaskResume(handle).
+
+6. Kan een taak zichzelf verwijderen en zo ja, hoe?
+   Ja. Met vTaskDelete(nullptr) (nullptr betekent "de huidige taak") of met de
+   eigen handle.
+
+7. Wanneer wordt de stack vrijgegeven als een taak zichzelf verwijdert?
+   Later: de IDLE-taak ruimt het geheugen op zodra die CPU-tijd krijgt, dus
+   niet direct.
+
+8. Wat veroorzaakt de preemption in FreeRTOS op de ESP32?
+   De periodieke hardware-timerinterrupt (de system tick). Bij elke tick kan de
+   scheduler naar een andere taak wisselen.
+
+9. Hoe vaak komen de tick-interrupts op de ESP32 voor?
+   Elke 1 milliseconde (1000 ticks per seconde).
