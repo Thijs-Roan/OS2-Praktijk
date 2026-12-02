@@ -3,7 +3,7 @@
 #include <WiFi.h>
 #include "week1-3.h"
 
-// Maakt verbinding met het netwerk en wacht tot dat gelukt is.
+// Maakt verbinding met wifi van thijs
 void WiFi_connect() {
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   while (WiFi.status() != WL_CONNECTED) {
@@ -18,5 +18,4 @@ void setup() {
 }
 
 void loop() {
-  // Na het verbinden hoeft er niets meer te gebeuren.
 }
