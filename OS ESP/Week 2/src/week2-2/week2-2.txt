@@ -1,0 +1,48 @@
+Week 2 - Opdracht 2: Debouncing
+
+Opbouw
+- Twee drukknoppen (links GPIO 25, rechts GPIO 26) met INPUT_PULLUP: een
+  ingedrukte knop trekt de pin naar GND (LOW), dus level = !digitalRead().
+- Een LED op GPIO 12 (de "hydraulische pers"), actief hoog.
+- De code is listing 3-3 (press2.ino), hier als week2-2.ino.
+
+Wat is het probleem?
+Een mechanische schakelaar maakt niet in een keer netjes contact. Als je
+indrukt (of loslaat) "stuitert" het contact: binnen enkele milliseconden gaat
+het signaal meerdere keren snel heen en weer tussen HIGH en LOW. De ESP32 leest
+snel genoeg om die stuiteringen als losse indrukken te zien. Eén druk op de
+knop zou dan als tientallen drukken/loslatingen worden verwerkt.
+
+Hoe ontdendert (debounce) de code de schakelaars?
+Elke knop heeft een eigen debounce_task. Die werkt met een schuifregister
+(shift register) van 32 bits, de variabele "state":
+
+1. Elke keer dat de taak draait wordt de huidige knopstand gelezen
+   (level = 1 als de knop ingedrukt is, anders 0).
+2. Die waarde wordt er rechts in geschoven: state = (state << 1) | level.
+   In "state" staan dus de laatste 32 metingen, de nieuwste rechts.
+3. De knop telt pas als "ingedrukt" (Press) als de onderste 31 bits allemaal 1
+   zijn: (state & mask) == mask, met mask = 0x7FFFFFFF. Het signaal moet dus
+   31 metingen achter elkaar stabiel "ingedrukt" zijn geweest. Een stuiterend
+   signaal tussen 0 en 1 haalt die voorwaarde niet.
+4. In alle andere gevallen geldt de knop als losgelaten (Release). Zodra er
+   dus ook maar één 0 in de laatste 31 metingen zit, is de knop "los".
+5. Er wordt alleen een event naar de queue gestuurd als het event verandert
+   (event != last). Zo komt er per echte druk of loslating precies één bericht,
+   en niet bij elke meting. Een indruk is het GPIO-nummer (positief), een
+   loslating het negatieve GPIO-nummer.
+
+De debounce-tijd is dus het aantal metingen (31) maal de tijd tussen twee
+metingen. De taak roept taskYIELD() aan, waardoor hij steeds opnieuw aan de
+beurt komt. Doordat de stuitertijd (een paar ms) korter is dan de tijd die 31
+metingen kosten, wordt de stuitering weggefilterd. Het nadeel is een kleine
+vertraging (de knop reageert pas nadat hij ~31 metingen stabiel is).
+
+Hoe werkt de rest?
+- De debounce-taken sturen hun events naar een queue (xQueueSendToBack).
+- press_task leest de queue en houdt in "state" bij welke knoppen ingedrukt
+  zijn (een bit per GPIO). Alleen als precies de linker en de rechter knop
+  tegelijk ingedrukt zijn (state == enable) gaat de LED aan, anders uit.
+  Dat is een veiligheidsmaatregel: met twee handen bedienen.
+- Zit de queue vol bij een loslaat-event, dan wordt de queue geleegd en een
+  reset_press verstuurd, zodat de pers nooit "aan" blijft hangen.

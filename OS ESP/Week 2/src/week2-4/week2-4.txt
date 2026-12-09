@@ -1,0 +1,32 @@
+Week 2 - Opdracht 4: Semaphores (hoofdstuk 5, opgave 5, 6 en 7, blz. 115)
+
+Opgave 5: Wat is de begintoestand van een binaire semaphore: leeg of gegeven?
+Een binaire semaphore wordt in FreeRTOS altijd leeg aangemaakt (niet "given").
+Een xSemaphoreTake() blokkeert dus meteen totdat een andere taak
+xSemaphoreGive() doet. Daardoor kun je hem als "barrier" gebruiken: een taak
+wacht tot setup() klaar is en de semaphore geeft. Wil je hem als lock gebruiken,
+dan moet je direct na het aanmaken één keer xSemaphoreGive() doen, zodat hij
+beschikbaar is.
+
+Opgave 6: Wat is de begintoestand van een counting semaphore?
+Die wordt aangemaakt met de beginwaarde die je zelf opgeeft als tweede argument
+van xSemaphoreCreateCounting(max, initial). Die waarde is de teller bij de start:
+- beginwaarde 0: alles is "bezet"; een take blokkeert tot er een give is geweest
+  (omhoog tellen vanaf nul);
+- beginwaarde gelijk aan het maximum: alles is "beschikbaar" (omlaag tellen).
+Een give verhoogt de teller, een take verlaagt hem.
+
+Opgave 7: Hoe voorkomt de counting semaphore een deadlock bij de dining
+philosophers?
+Zonder semaphore pakt elke filosoof eerst zijn linkervork en daarna de
+rechtervork. Als alle N filosofen tegelijk honger krijgen en allemaal hun
+linkervork pakken, wacht iedereen op de rechtervork van de buurman en komt
+niemand verder: een deadlock ("deadly embrace").
+De counting semaphore (csem) wordt aangemaakt met maximum en beginwaarde
+N_EATERS = N-1. Een filosoof moet eerst xSemaphoreTake(csem) doen voordat hij
+vorken pakt, en geeft hem terug als hij klaar is met eten. Daardoor mogen er
+nooit meer dan N-1 (bij 4 filosofen: 3) filosofen tegelijk proberen te eten.
+De N-de filosoof blokkeert op de counting semaphore. Met N-1 filosofen aan
+tafel en N vorken is er altijd minimaal één filosoof die allebei zijn vorken
+kan pakken, die kan eten en daarna de vorken teruggeeft. Dan kan een ander
+verder, en zo kan een circulaire wachtketen nooit ontstaan.
