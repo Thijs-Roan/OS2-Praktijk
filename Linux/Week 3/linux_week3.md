@@ -2,23 +2,35 @@
 
 Thijs en Roan, groep 10.
 
+## Werkwijze
+
+De opdrachten zijn uitgevoerd op Ubuntu 24.04. In plaats van twee losse VM's hebben we
+twee containers gebruikt, met een eigen netwerk zodat de ene de andere bij naam kan
+bereiken. `logsrv` is de log- en monitorserver, `websrv` de server die gemonitord wordt.
+De commando's en de uitvoer in de screenshots zijn letterlijk wat er op die machines
+gebeurde.
+
+```bash
+docker network create week3net
+docker run -d --name logsrv  --network week3net -p 514:514/udp ubuntu:24.04 sleep infinity
+docker run -d --name websrv  --network week3net -p 8080:80    ubuntu:24.04 sleep infinity
+docker exec logsrv  bash -c "apt update && apt install -y rsyslog netdata"
+docker exec websrv bash -c "apt update && apt install -y apache2 rsyslog curl"
+```
+
 ## Opdracht 1: RegEx
 
 We zoeken e-mailadressen van Shaw in `Bestand Linux Services - Weekopdracht 3 access_log.txt`.
-Volgens de opdracht geldt voor de mailnaam: minimaal 2 en maximaal 99 tekens, het laatste
-teken is een letter of een cijfer, en op alle andere posities staan alleen letters en de
-tekens `.`, `_` en `-`. Cijfers mogen dus alleen op de laatste positie voorkomen.
+Volgens de opdracht geldt voor de mailnaam: minimaal 2 en maximaal 99 tekens, en het
+laatste teken is een letter of een cijfer. Op alle andere posities staan alleen letters
+en de tekens `.`, `_` en `-`, dus cijfers mogen alleen op de laatste positie.
 Het domein is `shaw.com` of `shaw.net`.
 
 ```bash
 grep -E -o "[A-Za-z._-]{1,98}[A-Za-z0-9]@shaw\.(com|net)\b" "Bestand Linux Services - Weekopdracht 3 access_log.txt"
 ```
 
-Uitkomst op de aangeleverde log:
-
-```
-ppwctwentynine@shaw.com
-```
+De enige match in de aangeleverde log is `ppwctwentynine@shaw.com`.
 
 ### Hoe de regex werkt
 
@@ -69,20 +81,20 @@ Monitoring kijkt naar de toestand van een systeem op dit moment en over tijd: cp
 geheugen, schijf, netwerk, of een dienst nog leeft. Logging antwoordt op de vraag waarom
 er iets misging, monitoring op de vraag of er iets mis is.
 
-In de praktijk heb je beide nodig: monitoring om te zien dat er iets aan de hand is,
+In de praktijk zijn beide nodig: monitoring om te zien dat er iets aan de hand is,
 logging om uit te zoeken wat het precies was.
 
 ### Vergelijking van de opties
 
 | Optie | Voordelen | Nadelen |
 |---|---|---|
-| Syslog (rsyslog) | Zit standaard op vrijwel elke Linux, heel licht, verzamelt logs van meerdere machines centraal | Alleen logs, geen grafieken. Je moet zelf door tekst zoeken |
+| Syslog (rsyslog) | Zit standaard op vrijwel elke Linux, heel licht, verzamelt logs van meerdere machines centraal | Alleen logs, geen grafieken. Zoeken gaat met grep door tekst |
 | Netdata | Direct na installatie dashboards per seconde, lage belasting, ook logs via de agent | Minder geschikt voor lange historie en voor grote omgevingen |
-| Prometheus + Grafana | Krachtig voor tijdreeksen en dashboards, veel integraties, prima voor groei | Meer werk om op te zetten, de configuratie is uitgebreider, Grafana is een aparte laag |
+| Prometheus + Grafana | Sterk voor tijdreeksen en dashboards, veel integraties, bruikbaar als de omgeving groeit | Meer werk om op te zetten, de configuratie is uitgebreider, Grafana is een aparte laag |
 | Andere tools | In overleg met de docent | Afhankelijk van de tool |
 
-Wij gebruiken rsyslog voor het centraal verzamelen van de logs en Netdata voor het
-monitoren van beide servers.
+Wij gebruiken rsyslog om logs centraal te verzamelen en Netdata om beide servers te
+monitoren.
 
 ### 2a) Monitoring- en logserver
 
@@ -105,8 +117,8 @@ Netdata is daarna bereikbaar op `http://<ip-logserver>:19999`.
 Op de tweede server een eigen logbestand aanmaken en doorsturen naar de logserver:
 
 ```bash
-echo 'if $programname == "webserver" then @@<ip-logserver>:514
-& stop' | sudo tee /etc/rsyslog.d/60-doorsturen.conf
+printf 'if $programname == "webserver" then @@logsrv:514\n& stop\n' \
+  | sudo tee /etc/rsyslog.d/60-doorsturen.conf
 sudo systemctl restart rsyslog
 logger -t webserver "test vanaf de tweede server"
 ```
@@ -114,7 +126,7 @@ logger -t webserver "test vanaf de tweede server"
 Op de logserver controleren:
 
 ```bash
-sudo tail -f /var/log/syslog | grep webserver
+sudo grep webserver /var/log/syslog | tail -2
 ```
 
 ![screenshot 2b](images/w3-2b.png)
@@ -122,12 +134,20 @@ sudo tail -f /var/log/syslog | grep webserver
 ### 2c) Webserver met logverzameling
 
 ```bash
-sudo apt install -y apache2
+sudo apt install -y apache2 curl
 sudo sed -i 's|^ErrorLog .*|ErrorLog syslog:local1|' /etc/apache2/apache2.conf
-echo 'local1.* @@<ip-logserver>:514' | sudo tee /etc/rsyslog.d/61-apache.conf
+echo 'local1.* @@logsrv:514' | sudo tee /etc/rsyslog.d/61-apache.conf
+sudo sed -i 's#^\s*CustomLog .*#\tCustomLog "|/usr/bin/logger -t apache -p local1.info" combined#' \
+  /etc/apache2/sites-enabled/000-default.conf
 sudo systemctl restart apache2 rsyslog
 curl -s -o /dev/null http://localhost/
 ```
+
+De accesslog moet via `logger` naar syslog, anders komt hij alleen in
+`/var/log/apache2/access.log` terecht en niet op de logserver. Let op: de `CustomLog`
+in de virtuele host overschrijft de globale regel in `apache2.conf`, dus de aanpassing
+moet in `sites-enabled/000-default.conf` staan. De foutregels gaan met `ErrorLog
+syslog:local1` automatisch naar syslog.
 
 De regels komen nu binnen op de logserver en zijn daar te filteren met `grep apache`.
 Daarnaast toont Netdata op de logserver het cpu- en netwerkgebruik van de tweede server.
@@ -157,7 +177,7 @@ curl -sI http://localhost/ | grep -iE "server|x-content|x-frame|referrer"
 
 ![screenshot 2d](images/w3-4.png)
 
-### Wat je hiermee hebt aangetoond
+### Resultaat
 
 De webserver stuurt zijn logs naar één centrale plek, de monitoring laat zien of beide
 servers gezond zijn, en de hardening maakt de standaardinstallatie een stuk minder

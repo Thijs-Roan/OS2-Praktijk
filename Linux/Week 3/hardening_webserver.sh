@@ -10,7 +10,9 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 CONF_DIR=/etc/apache2/conf-available
-CONF=$CONF_DIR/hardening.conf
+# De naam begint met zz- zodat dit bestand als laatste geladen wordt en de
+# standaardwaarden uit security.conf overschrijft.
+CONF=$CONF_DIR/zz-hardening.conf
 WEBROOT=/var/www/html
 
 if ! command -v apache2 >/dev/null 2>&1; then
@@ -77,9 +79,15 @@ else
   echo "   unattended-upgrades niet gevonden, installeren met: apt install unattended-upgrades" >&2
 fi
 
-a2enconf hardening >/dev/null
+a2enconf zz-hardening >/dev/null
 apache2ctl configtest
-systemctl reload apache2
+
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  systemctl reload apache2
+else
+  # Geen systemd (bijvoorbeeld in een container): Apache zelf herladen
+  apache2ctl graceful
+fi
 
 echo
 echo "Klaar. Controleer met:"
