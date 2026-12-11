@@ -6,3 +6,7 @@
 # wifi-gegevens blijven lokaal (zie *.h.example)
 OS ESP/Week 2/src/week2-1/week2-1.h
 OS ESP/Week 2/src/week2-3/week2-3.h
+
+# PlatformIO buildmappen en macOS-rommel
+.pio/
+.DS_Store
